@@ -59,41 +59,41 @@ jobs:
           cd "$PROJECT_DIR"
           npx vite build
 
+      
       - name: Configurar Android SDK manualmente
         shell: bash
         run: |
           set -e
 
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
 
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
-          if [ ! -d "$ANDROID_HOME" ]; then
-            echo "ERRO: Android SDK nao encontrado."
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "Procurando SDK Manager..."
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -f "$SDKMANAGER" ]; then
+            echo "ERRO: SDK Manager nao encontrado."
             exit 1
           fi
 
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          echo "Aceitando licencas Android..."
+          yes | bash "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERRO: sdkmanager nao encontrado."
-            exit 1
-          fi
-
-          chmod +x "$SDKMANAGER"
-
-          echo "SDK Manager encontrado: $SDKMANAGER"
-
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+          echo "Instalando ferramentas Android..."
+          bash "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
 
       - name: Preparar aplicativo Android
         run: |
