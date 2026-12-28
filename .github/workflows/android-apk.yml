@@ -1,4 +1,5 @@
-name: Gerar APK Android
+
+name: Gerar APK MERCADO PRO
 
 on:
   workflow_dispatch:
@@ -11,45 +12,74 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar projeto
+      - name: Baixar arquivos do repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Node
+      - name: Preparar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Extrair projeto
-        run: unzip -q MERCADO_PRO_ANDROID_PREPARAR_APK.zip -d projeto
-
-      - name: Instalar dependências e compilar
-        working-directory: projeto/mercado-pro
+      - name: Encontrar e extrair projeto
+        shell: bash
         run: |
-          npm install
+          ZIP=$(find . -maxdepth 2 -name "MERCADO_PRO_ANDROID_PREPARAR_APK.zip" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERRO: arquivo ZIP nao encontrado."
+            exit 1
+          fi
+
+          mkdir -p projeto
+          unzip -q "$ZIP" -d projeto
+
+          PACKAGE=$(find projeto -name package.json -not -path "*/node_modules/*" | head -n 1)
+
+          if [ -z "$PACKAGE" ]; then
+            echo "ERRO: package.json nao encontrado."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PACKAGE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Projeto encontrado em: $PROJECT_DIR"
+
+      - name: Instalar dependencias
+        run: |
+          cd "$PROJECT_DIR"
+          npm install --no-audit --no-fund
+
+      - name: Compilar interface
+        run: |
+          cd "$PROJECT_DIR"
           npx vite build
 
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Preparar Android
-        working-directory: projeto/mercado-pro
+      - name: Preparar projeto Android
         run: |
+          cd "$PROJECT_DIR"
           npx cap add android
           npx cap sync android
 
       - name: Gerar APK
-        working-directory: projeto/mercado-pro/android
-        run: ./gradlew assembleDebug
+        run: |
+          cd "$PROJECT_DIR/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: MERCADO-PRO-APK
-          path: projeto/mercado-pro/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 14
